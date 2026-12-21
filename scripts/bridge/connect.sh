@@ -44,6 +44,10 @@ wait_hello() {
 
 chrome_up() { curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$CDP/json/version"; }
 start_chrome() {
+  # Hyprland focuses every new window. A rule for the bridge's own window class stops that;
+  # a config reload drops it, so it is added on every run.
+  [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] ||
+    hyprctl eval 'hl.window_rule({ name = "figma-bridge", match = { class = "^figma-bridge$" }, no_initial_focus = true })' >/dev/null 2>&1
   chrome_up && return 0
   mkdir -p "$PROFILE"
   # Memory Saver puts a background tab to sleep, and the agent with it.
@@ -59,7 +63,7 @@ start_chrome() {
   else
     BIN="${FIGMA_BRIDGE_CHROME:-$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)}"
     [ -n "$BIN" ] || return 1
-    nohup "$BIN" "$@" >/dev/null 2>&1 &
+    nohup "$BIN" --class=figma-bridge "$@" >/dev/null 2>&1 &
   fi
   for _ in $(seq 1 40); do chrome_up && return 0; sleep 0.5; done
   return 1

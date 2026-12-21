@@ -59,7 +59,7 @@ for (const end = Date.now() + WAIT; Date.now() < end;) {
 if (state.figma !== 'object') {
   console.error(`connect.sh: the bridge's Chrome window has no plugin API for this file (it shows ${state.path || 'nothing yet'}).
 It is either not logged in to Figma or the account can only view the file. Ask the user to switch to
-the bridge's Chrome window (a second Chrome icon in the Dock; the file is already open), log in to
+the bridge's Chrome window (on macOS a second Chrome icon in the Dock; the file is already open), log in to
 Figma there once, and then run connect.sh again. The login stays in that profile.`);
   process.exit(3);
 }

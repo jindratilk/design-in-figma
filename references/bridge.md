@@ -46,9 +46,13 @@ in the background, so the app the user is working in keeps the keyboard focus th
 time. Nothing is clicked or typed, so it needs no Accessibility permission, and Memory
 Saver and background throttling are off in that profile, so the tab does not fall asleep.
 
+On Linux a new window takes focus unless the compositor is told otherwise. On Hyprland with
+a Lua config (tested on 0.56) `connect.sh` adds a runtime `no_initial_focus` rule for the
+bridge's window class `figma-bridge`. Other Linux compositors are not handled.
+
 The user logs in to Figma in that window once. When `connect.sh` exits with code 3 and
-says the window has no plugin API, tell the user to switch to the bridge's Chrome (a second
-Chrome icon in the Dock, the file is already open there), log in with an account that can
+says the window has no plugin API, tell the user to switch to the bridge's Chrome (on macOS a
+second Chrome icon in the Dock; the file is already open there), log in with an account that can
 edit the file, and run `connect.sh` again. Do not bring the window to the front yourself
 and do not copy the session from the user's main profile.
 
