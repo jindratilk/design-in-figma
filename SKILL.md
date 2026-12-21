@@ -1,6 +1,6 @@
 ---
 name: design-in-figma
-description: Design user interfaces in Figma as an agent - with or without the Figma MCP. Use when asked to design, redesign or mock up screens, pages, e-mails or flows in Figma ("design it in Figma first", "put it in Figma", "make a Figma proposal we can iterate on"), when the Figma MCP is missing, not logged in or has hit its call limit, when you need to read Figma comments, arrange, export or bulk-edit frames. Covers a console bridge that drives the plugin API through the user's logged-in browser tab, an HTML-mockup-to-Figma pipeline, and how to run review rounds with the people who decide.
+description: Design user interfaces in Figma as an agent - with or without the Figma MCP. Use when asked to design, redesign or mock up screens, pages, e-mails or flows in Figma ("design it in Figma first", "put it in Figma", "make a Figma proposal we can iterate on"), when the Figma MCP is missing, not logged in or has hit its call limit, when you need to read Figma comments, arrange, export or bulk-edit frames. Covers a console bridge that drives the plugin API through a Chrome window of its own, without taking focus, an HTML-mockup-to-Figma pipeline, and how to run review rounds with the people who decide.
 ---
 
 # Design in Figma
@@ -12,7 +12,8 @@ on the picture in Figma, iterate there with comments, and build only what was ap
 This skill gives you two things:
 
 1. **A way into Figma that needs no MCP**: a small bridge that runs plugin-API scripts in
-   the user's logged-in browser tab. No token, no plugin install, no call limit.
+   a Chrome window of its own that the user logs in to once. No token, no plugin
+   install, no call limit, and it never takes the keyboard focus.
 2. **A pipeline** that turns HTML mockups into editable Figma frames with real auto
    layout, and proves pixel by pixel that Figma shows what the browser drew. You can draw
    a hundred consistent screens and look at each one before anybody else does.
@@ -66,8 +67,11 @@ $B/run.sh comments                                              # -> out/comment
 $B/run.sh my-script.js 60 '{"any":"args"}'                      # your own plugin-API script
 ```
 
-`connect.sh` drives Chrome on macOS with Peekaboo. Anywhere else it prints one line for
-the user to paste into the browser console once. A script is the body of an async
+`connect.sh` starts a Chrome of the bridge's own (separate profile, in the background,
+driven over the DevTools protocol) and never touches the user's browser or focus. The
+first time it reports that the window is not logged in: ask the user to log in to Figma
+in that window once. Without Chrome or Node 22 it prints one line for the user to paste
+into their browser console. A script is the body of an async
 function with the plugin API global `figma` in scope; it reads `args` and returns JSON.
 Set `FIGMA_BRIDGE_FILE=<fileKey>` and `run.sh` refuses to run in a tab that has another
 file open.
@@ -93,7 +97,7 @@ file open.
 - `references/bridge.md` - how the bridge works, connecting, recipes, pitfalls, safety, other ways in
 - `references/mockup-pipeline.md` - mockup conventions, render, serialize, build, arrange
 - `references/feedback-loop.md` - restating, questions with options, comments, digests, building from Figma
-- `scripts/bridge/` - `server.py`, `agent.js`, `connect.sh`, `run.sh`
+- `scripts/bridge/` - `server.py`, `agent.js`, `connect.sh`, `cdp.mjs`, `run.sh`
 - `scripts/mockup/` - `render.mjs`, `serialize.mjs`, `compare.mjs`
 - `scripts/figma/` - recipes: `ping`, `build`, `layout`, `arrange`, `export`, `note`,
   `comments`, `resolve`, `fonts`, `measure`, `reconnect`

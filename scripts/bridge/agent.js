@@ -1,7 +1,8 @@
-// Bridge agent. Runs inside a Figma browser tab (pasted once into the DevTools console by a
-// loader line, see connect.sh). It long-polls the local bridge server for cmd-<channel>.js,
-// runs it as the body of an async function with the plugin API global `figma` in scope, and posts
-// the returned value to out/result-<channel>.json.
+// Bridge agent. Runs inside a Figma browser tab (started by a loader line that connect.sh
+// evaluates over the DevTools protocol, or that a person pastes into the console). It
+// long-polls the local bridge server for cmd-<channel>.js, runs it as the body of an async
+// function with the plugin API global `figma` in scope, and posts the returned value to
+// out/result-<channel>.json.
 //
 // Helpers for command scripts:
 //   __post(name, body)  POST bytes or text to the server; saved as out/<name>

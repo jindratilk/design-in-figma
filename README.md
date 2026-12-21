@@ -11,10 +11,10 @@ comments and in a long meeting.
 ## What is in it
 
 **A bridge into Figma without the MCP.** In the Figma web editor the plugin API is
-available as `figma` in the browser console. A small agent script, started once in the
-user's logged-in tab, polls a local server for commands and posts results and PNG exports
-back. From then on the coding agent runs plugin-API scripts from its shell: create and
-change layers, arrange pages, export frames, read every comment thread. It needs no
+available as `figma` in the browser console. A small agent script, started in a Chrome
+window that belongs to the bridge, polls a local server for commands and posts results and
+PNG exports back. From then on the coding agent runs plugin-API scripts from its shell:
+create and change layers, arrange pages, export frames, read every comment thread. It needs no
 token and no plugin, and it has no call limit.
 
 **A mockup pipeline.** The agent draws screens as HTML, renders them, looks at the
@@ -48,13 +48,12 @@ itself; you can also ask for it by name.
 
 ## Requirements
 
-- A browser logged in to Figma with edit access to the file
-- Python 3 and Node.js 18 or newer
+- Google Chrome. The bridge keeps a window of its own (a separate profile, started in the
+  background, never brought to the front); you log in to Figma in it once
+- Python 3 and Node.js 22 or newer
 - Playwright for rendering and serialising mockups. The tools use the one in your
   project, or install it once outside it: `npm i --prefix ~/.cache/design-in-figma playwright`
-- On macOS, [Peekaboo](https://github.com/steipete/Peekaboo) lets the agent open the
-  console and start the bridge by itself. Without it you paste one line into the browser
-  console once.
+- Without Chrome or Node 22 you paste one line into the console of your own browser once
 
 ## Try it by hand
 
@@ -62,6 +61,7 @@ itself; you can also ask for it by name.
 S=~/.claude/skills/design-in-figma
 export FIGMA_BRIDGE_DIR="$PWD/.figma-bridge"
 $S/scripts/bridge/connect.sh new                         # opens a new Figma draft and connects
+                                                         # (first time: log in there, run it again)
 $S/scripts/bridge/run.sh ping
 node $S/scripts/mockup/serialize.mjs $S/examples/A1-order-detail.html
 $S/scripts/bridge/run.sh build 120 '{"name":"A1-order-detail"}'
@@ -79,8 +79,8 @@ text antialiasing).
 - The bridge acts as you, in your real files. The server listens on `127.0.0.1` only and
   refuses every browser request that does not come from a figma.com page, so no other
   website can read the work directory or write into it.
-- The first connection makes Chrome ask whether figma.com may reach devices on your local
-  network. Allow it.
+- figma.com has to reach the local server. In the bridge's own Chrome that permission is
+  granted for you; if you paste the line into your own browser, Chrome asks once. Allow it.
 - Use the font version Figma has. Figma ships Inter 3.19; Google Fonts now serves Inter 4,
   which sets the same text 1 to 2 percent narrower, enough to move line breaks and gaps.
   The examples load Inter 3.19.

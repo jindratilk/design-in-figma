@@ -1,4 +1,4 @@
-# Connecting to Figma without the MCP: the console bridge
+# Connecting to Figma without the MCP: the bridge
 
 ## Why it exists
 
@@ -13,7 +13,7 @@ JavaScript console, for any file the logged-in user can edit. Whatever a plugin 
 a script in that console can do.
 
 ```
- your shell                         local server                    Figma tab in Chrome
+ your shell                         local server                    Figma tab in the bridge's Chrome
  run.sh build ...   writes  ->   .figma-bridge/cmd-main.js   <- long-polled by agent.js
  prints the result  <- reads     .figma-bridge/out/result-main.json  <- POSTed by agent.js
                                  .figma-bridge/out/*.png             <- exports POSTed by scripts
@@ -31,13 +31,26 @@ a script in that console can do.
 - `scripts/bridge/run.sh` writes a command, waits for the answer and prints it. A command
   takes about 150 ms. With `FIGMA_BRIDGE_FILE=<fileKey>` set, a command refuses to run in
   a tab that has another file open; set it for the whole round.
-- `scripts/bridge/connect.sh` opens the file and starts the agent in the tab.
+- `scripts/bridge/connect.sh` starts the bridge's own Chrome when it is not running, opens
+  the file in a background window and starts the agent in it (`cdp.mjs`, over the DevTools
+  protocol).
 
 ## Connect
 
-Requirements: a browser where the user is logged in to Figma with edit access to the
-file, Python 3, and for the automatic way macOS with Chrome and
-[Peekaboo](https://github.com/steipete/Peekaboo) (it needs Accessibility permission to press keys).
+Requirements: Google Chrome, Python 3 and Node 22 or newer.
+
+The bridge works in a Chrome of its own, never in the user's browser: a separate profile
+(`~/.figma-bridge/chrome`, shared by all projects) started beside the user's Chrome with a
+DevTools port on `127.0.0.1`. It is started without a window and the window is then opened
+in the background, so the app the user is working in keeps the keyboard focus the whole
+time. Nothing is clicked or typed, so it needs no Accessibility permission, and Memory
+Saver and background throttling are off in that profile, so the tab does not fall asleep.
+
+The user logs in to Figma in that window once. When `connect.sh` exits with code 3 and
+says the window has no plugin API, tell the user to switch to the bridge's Chrome (a second
+Chrome icon in the Dock, the file is already open there), log in with an account that can
+edit the file, and run `connect.sh` again. Do not bring the window to the front yourself
+and do not copy the session from the user's main profile.
 
 ```bash
 export FIGMA_BRIDGE_DIR="$PWD/.figma-bridge"     # keep it out of git
@@ -49,9 +62,10 @@ scripts/bridge/run.sh ping
 when it worked. `"figma":"undefined"` means the tab has no plugin API: view-only access,
 the mobile viewer, or the file is still loading.
 
-Without Peekaboo, or on another system, `connect.sh` prints one loader line. Ask the user
-to open the file, open the JavaScript console (View > Developer > JavaScript Console) and
-paste it once. That is the only manual step; everything after it runs from your shell.
+Without Chrome or Node 22, `connect.sh` prints one loader line. Ask the user to open the
+file in their own browser, open the JavaScript console (View > Developer > JavaScript
+Console) and paste it once. That is the only manual step; everything after it runs from
+your shell.
 
 ```js
 window.__fb={port:48765,ch:'main'};fetch('http://127.0.0.1:48765/agent.js').then(r=>r.text()).then(t=>(0,eval)(t))
@@ -61,24 +75,26 @@ What can stop the first connection, and what to do:
 
 | What you see | Cause and fix |
 | --- | --- |
-| Chrome asks whether figma.com may reach devices on the local network | Allow it once. The fetch to `127.0.0.1` waits for that answer. |
-| The console says to type `allow pasting` | Chrome's paste protection on a profile that never used the console. Type it once. |
-| Agent starts, `figma` is undefined | View-only access, or DevTools opened with the device toolbar on and a reload gave the mobile viewer. Switch the toolbar off and reload. |
-| The key chord for the console does nothing | Use the menu item (`peekaboo menu click --path "View > Developer > JavaScript Console"`), which is what `connect.sh` does. |
-| Nothing is pasted | The Chrome process id changes after a restart. `connect.sh` looks it up each time; do not hard-code it. |
+| `connect.sh` exits 3: no plugin API | The bridge's window is not logged in, or the account has view access only. The user logs in there once (see above). |
+| The agent started but did not reach the local server | Chrome asked whether figma.com may reach the local network and nobody answered. `cdp.mjs` grants that permission itself; if a Chrome version renames it again, the user allows it once in the bridge's window. |
+| Pasting by hand: the console says to type `allow pasting` | Chrome's paste protection on a profile that never used the console. Type it once. |
+| Pasting by hand: agent starts, `figma` is undefined | View-only access, or DevTools opened with the device toolbar on and a reload gave the mobile viewer. Switch the toolbar off and reload. |
 
-Rules while driving the user's browser:
+Rules:
 
-- Open a fresh tab for the bridge. An old tab can hold a stale copy of the document. A
-  channel belongs to the tab that connected last: the agent in an older tab on the same
-  channel stops by itself, so a command never runs twice.
-- Click and type only inside DevTools. A click on the canvas selects or moves a layer.
-- Close DevTools when the agent runs (`connect.sh` does). The agent keeps polling.
-- Leave the tab open; it may sit in the background. If the server stops, the agent
+- Never take the user's focus. Do not activate, raise or click the bridge's window (no
+  `open -a`, no Peekaboo, no AppleScript); to look at the tab, take a screenshot over the
+  DevTools port (`Page.captureScreenshot`) or use the `export` recipe.
+- `connect.sh` opens a fresh window each time, because an old tab can hold a stale copy of
+  the document, and closes the older one of the same file and channel. Windows of other
+  channels stay open. Each file needs its own window: Figma exposes the plugin API only in
+  a visible tab, so do not stack the bridge's tabs into one window. A channel belongs to the
+  tab that connected last: the agent in an older tab on the same channel stops by itself, so
+  a command never runs twice.
+- Leave the bridge's Chrome running between rounds. If the server stops, the agent
   waits; `run.sh` restarts the server and the tab reconnects without anyone touching the
   keyboard (give the first command after a restart a timeout of a minute or two).
-- Other agents or the user may be working in the same browser. Do not close or reload
-  tabs you did not open.
+- The user's own browser is not yours: never open, close, reload or type into its tabs.
 
 ## Run scripts
 
@@ -126,7 +142,10 @@ Plugin API facts you will need when you write your own scripts:
   mixed text, load every font from `getStyledTextSegments(['fontName'])`.
 - Use the async getters (`getNodeByIdAsync`, `setCurrentPageAsync`).
 - From the console, `setPluginData` fails (no plugin id) and assigning `figma.root.name`
-  does nothing. `setSharedPluginData` works. Ask the user to rename the file.
+  does nothing. `setSharedPluginData` works.
+- To rename the file, call Figma's web API from the tab (reported working in November 2026,
+  not re-verified since; if it fails, ask the user):
+  `fetch('/api/files/' + figma.fileKey, {method:'PUT', credentials:'include', headers:{'Content-Type':'application/json','X-CSRF-Bypass':'yes'}, body:JSON.stringify({name})})`
 - `figma.createNodeFromSvg`, `figma.createImage(bytes)`, `exportAsync`, sections, pages,
   auto layout and variables all work.
 - Prefer the smallest search that works (`findAllWithCriteria({ types: ['TEXT'] })`,
@@ -176,9 +195,12 @@ one takes it over.
   a fake result into it. Commands are files: the agent runs whatever is in the command
   file, so the work directory must be writable only by you. Stop the server when the
   round is over.
-- The first connection makes Chrome ask whether figma.com may reach devices on the local
-  network. That permission stays with the browser profile; the user can take it back in
-  the site settings of figma.com.
+- The bridge's Chrome has a DevTools port open on `127.0.0.1` and a profile that is logged
+  in to Figma. Any program running as the user can drive that tab, which is the same trust
+  as the command file above. The profile holds nothing but the Figma login: do not use it
+  for other sites, and quit that Chrome when the round is over if the machine is shared.
+- `cdp.mjs` lets figma.com reach the local network in that profile only (otherwise Chrome
+  asks in a prompt). The user's main profile is not changed.
 - You act as the logged-in user in their real files. Work on your own page, never delete
   or move frames you did not create unless asked, and say what you changed.
 - Sample data in mockups is fictional. Never copy real customer names, e-mails or numbers
@@ -189,11 +211,6 @@ one takes it over.
 - **Figma REST API** with a personal access token (`X-Figma-Token`): reads files, renders
   frames to images and reads or posts comments. It cannot create or change layers, so it
   complements the bridge but does not replace it.
-- **Chrome DevTools Protocol** (not tested here): if a Chrome started with
-  `--remote-debugging-port` is logged in to Figma, the loader line can be evaluated in the
-  tab with Playwright's `connectOverCDP` instead of being pasted, and the rest works the
-  same. Chrome refuses remote debugging on the default profile, so this needs a separate
-  profile that the user logs in to once.
 - **The official MCP**, when it is available and has quota: its HTML capture also turns a
   page into auto-layout frames. Capture ids are single-use and expire after about two
   hours, captures land on the page that is open in the user's tab, and text comes out a
